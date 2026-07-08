@@ -9,7 +9,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=reforis
 PKG_VERSION:=3.9.3
-PKG_RELEASE:=1
+PKG_RELEASE:=2
 
 PKG_SOURCE_PROTO:=git
 PKG_SOURCE_URL:=https://gitlab.nic.cz/turris/reforis/reforis
@@ -43,7 +43,7 @@ define Package/reforis
     +lighttpd-mod-fastcgi \
     +lighttpd-mod-redirect \
     +lighttpd-mod-setenv \
-    +turris-auth \
+    +turris-auth-rs \
     +python3-blinker \
     +python3-flask \
     +python3-flask-babel \
