@@ -1,0 +1,74 @@
+From 37e3ceea76c73d1445363f9a1eace313f379e4d0 Mon Sep 17 00:00:00 2001
+From: Josef Schlehofer <pepe.schlehofer@gmail.com>
+Date: Tue, 22 Dec 2026 02:20:15 +0100
+Subject: [PATCH] animator: take the signals one at a time
+
+The first load waits for the lock that rainbow holds while it applies
+the configuration. rainbow signals the animator in the meantime, and as
+there was no handler yet, the signal ended the process. procd started it
+again five seconds later.
+
+A handler can't solve it alone. A signal that comes when a reload
+already has the lock starts another reload inside the first one, and
+that one waits for the lock forever. So does every later call of
+rainbow.
+
+Keep the signals blocked and take them in the main loop.
+---
+ animator/animator.py | 31 +++++++++++++++----------------
+ 1 file changed, 15 insertions(+), 16 deletions(-)
+
+diff --git a/animator/animator.py b/animator/animator.py
+index b0b14e0..5f74435 100755
+--- a/animator/animator.py
++++ b/animator/animator.py
+@@ -6,7 +6,6 @@
+ import argparse
+ import fcntl
+ import importlib.util
+-import math
+ import os
+ import pathlib
+ import signal
+@@ -166,26 +165,26 @@ def parse_arguments():
+ 
+ def main():
+     args = parse_arguments()
++    # rainbow can send the signals at any time, also during a reload. A handler
++    # would start another reload inside that one and wait for its lock forever.
++    # So they stay blocked and the loop takes them one at a time.
++    signals = [signal.SIGUSR1, signal.SIGUSR2]
++    signal.pthread_sigmask(signal.SIG_BLOCK, signals)
+     reload()  # Load the first configuration
+-    signal.signal(signal.SIGUSR1, lambda s, f: pause())
+-    signal.signal(signal.SIGUSR2, lambda s, f: reload())
+-    nano = math.pow(10, 9)
+-    frame = nano / args.ups
++    frame = 1 / args.ups
+     while True:
+         if not is_paused and configuration:
+-            stime = time.monotonic_ns()
+-            signal.pthread_sigmask(signal.SIG_BLOCK, [signal.SIGUSR1, signal.SIGUSR2])
++            start = time.monotonic()
+             update()
+-            signal.pthread_sigmask(signal.SIG_UNBLOCK, [signal.SIGUSR1, signal.SIGUSR2])
+-            rtime = time.monotonic_ns() - stime
+-            if rtime < frame:
+-                time.sleep((frame - rtime) / nano)  # sleep for rest of the frame
++            # Wait for a signal for the rest of the frame
++            info = signal.sigtimedwait(signals, max(0, start + frame - time.monotonic()))
++            sig = info.si_signo if info else None
+         else:
+-            sig = signal.sigwait([signal.SIGUSR1, signal.SIGUSR2])
+-            if sig == signal.SIGUSR1:
+-                pause()
+-            elif sig == signal.SIGUSR2:
+-                reload()
++            sig = signal.sigwait(signals)
++        if sig == signal.SIGUSR1:
++            pause()
++        elif sig == signal.SIGUSR2:
++            reload()
+ 
+ 
+ if __name__ == "__main__":
