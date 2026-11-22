@@ -6,7 +6,8 @@
 #        sdk-build.sh prepare BOARD
 #        sdk-build.sh build
 #
-# The steps pass their results to each other through $GITHUB_ENV.
+# select passes its results to the build jobs through $GITHUB_OUTPUT. The other
+# two take them from TOS_BRANCH and PACKAGES.
 set -euo pipefail
 # The patches of turris-build are applied in glob order
 export LC_ALL=C
@@ -36,11 +37,6 @@ endgroup() {
 die() {
 	echo "::error::$*"
 	exit 1
-}
-
-setenv() {
-	echo "$1=$2"
-	[ -z "${GITHUB_ENV:-}" ] || echo "$1=$2" >>"$GITHUB_ENV"
 }
 
 # Prints master or develop, whichever REF was started from. develop contains
@@ -146,12 +142,20 @@ select_changes() {
 		packages="$FALLBACK_PACKAGES"
 	fi
 
-	setenv TOS_BRANCH "$tos_branch"
-	setenv PACKAGES "$packages"
+	echo "TOS_BRANCH=$tos_branch"
+	echo "PACKAGES=$packages"
+	# The build jobs take these, the label goes to their names
+	if [ -n "${GITHUB_OUTPUT:-}" ]; then
+		{
+			echo "tos_branch=$tos_branch"
+			echo "tos_label=$(echo "$tos_branch" | tr '[:lower:]' '[:upper:]')"
+			echo "packages=$packages"
+		} >>"$GITHUB_OUTPUT"
+	fi
 }
 
 prepare_sdk() {
-	local board="$1" url link target turris_build
+	local board="$1" url link target turris_build version
 	: "${TOS_BRANCH:?unknown Turris OS branch, run the select step first}"
 	url="$REPO_URL/$TOS_BRANCH/$board/packages"
 	rm -rf "$SDK_DIR"
@@ -164,6 +168,13 @@ prepare_sdk() {
 	curl -fsSL --retry 3 -o "$SDK_DIR/turris-config.buildinfo" "$url/config.buildinfo"
 	cat "$SDK_DIR/turris-git-hash"
 	endgroup
+
+	version="$(sed -n 's/^CONFIG_VERSION_NUMBER="\(.*\)"$/\1/p' "$SDK_DIR/turris-config.buildinfo")"
+	echo "Turris OS ${version:-unknown} ($TOS_BRANCH) for $board"
+	if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+		echo "Built with the SDK of Turris OS ${version:-unknown} ($TOS_BRANCH) for $board" \
+			>>"$GITHUB_STEP_SUMMARY"
+	fi
 
 	# A few links of the SDK point into the directory it was built in
 	while IFS= read -r -d '' link; do
