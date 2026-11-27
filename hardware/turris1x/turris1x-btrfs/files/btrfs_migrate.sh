@@ -107,7 +107,7 @@ bootargsbtrfs rootwait rw rootfstype=btrfs rootflags=subvol=@,commit=5 console=t
 mmcboot fatload mmc 0:1 \$nandfdtaddr fdt; setenv bootargs \$bootargsbtrfs root=PARTUUID=\$root_uuid; bootm \$nandbootaddr - \$nandfdtaddr
 usbboot fatload usb \$devnum:1 \$nandfdtaddr fdt; setenv bootargs \$bootargsbtrfs root=PARTUUID=\$root_uuid; usb stop; bootm \$nandbootaddr - \$nandfdtaddr
 mmctry mmc rescan; if fatload mmc 0:1 \$nandbootaddr zImage; then run mmcboot; fi
-usbtry usb start; for devnum in 0 1 2 3 4 5 6 7 8; do if fatload usb \$devnum:1 \$nandbootaddr zImage; then run usbboot; else usb stop; fi; done
+usbtry usb start; for devnum in 0 1 2 3 4 5 6 7 8; do if fatload usb \$devnum:1 \$nandbootaddr zImage; then run usbboot; fi; done; usb stop
 turris_boot max6370_wdt_off; run mmctry; run usbtry; run ubiboot;
 EOF
 }
