@@ -29,7 +29,6 @@ detect_and_verify() {
     else
         SDCARD="$(blkid | sed -n 's|\(/dev/sd[a-z]\).*LABEL="turris-rootfs".*|\1|p')"
         SDCARDP="$SDCARD"
-        ROOT_UUID="$(blkid "${SDCARDP}2" | sed -n 's|^/dev/.*UUID="\([0-9a-fA-F-]*\)".*|\1|p')"
     fi
     if [ -z "$SDCARD" ]; then
         SDCARD="/dev/mmcblk0"
@@ -40,6 +39,11 @@ detect_and_verify() {
 
     [ -b "$SDCARD" ] || die "No external storage present!"
     grep -q " / ubifs " < /proc/mounts || die "1.1 firmware required!"
+
+    if [ "$RESTORE" = yes ]; then
+        ROOT_UUID="$(blkid "${SDCARDP}2" | sed -n 's|^/dev/.*UUID="\([0-9a-fA-F-]*\)".*|\1|p')"
+        [ -n "$ROOT_UUID" ] || die "Can't find the UUID of ${SDCARDP}2!"
+    fi
 }
 
 are_you_sure() {
