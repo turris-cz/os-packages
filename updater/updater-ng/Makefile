@@ -1,5 +1,5 @@
 #
-# Copyright (C) 2016-2025 CZ.NIC z.s.p.o. (https://www.nic.cz/)
+# Copyright (C) 2016-2026 CZ.NIC z.s.p.o. (https://www.nic.cz/)
 #
 # This is free software, licensed under the GNU General Public License v2.
 # See /LICENSE for more information.
@@ -8,12 +8,12 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=updater-ng
-PKG_VERSION:=70.2.1
-PKG_RELEASE:=5
+PKG_VERSION:=70.2.2
+PKG_RELEASE:=1
 
 PKG_SOURCE_PROTO:=git
 PKG_SOURCE_URL:=https://gitlab.nic.cz/turris/updater/updater.git
-PKG_MIRROR_HASH:=526c5b45ee08e3d66db89f86976469dfd412cca3eeebd173bc8da54b8de3955f
+PKG_MIRROR_HASH:=d2d698487be0d79dcc1220b8f105c0d175f2ef4c2bde4b72e7c7998927defa88
 PKG_SOURCE_VERSION:=v$(PKG_VERSION)
 
 PKG_MAINTAINER:=CZ.NIC <packaging@turris.cz>
