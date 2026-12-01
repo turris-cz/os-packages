@@ -16,23 +16,34 @@
 # along with this program.  If not, see <http://www.gnu.org/licenses/>.
 set -e
 
-SDCARD="$(blkid | sed -n 's|\(/dev/sd[a-z]\).*LABEL="turris-destroy".*|\1|p')"
-if [ -n "$SDCARD" ]; then
-    SDCARDP="$SDCARD"
-else
-    SDCARD="/dev/mmcblk0"
-    SDCARDP="/dev/mmcblk0p"
-fi
-
 die() {
     echo "$1" >&2
     exit 1
 }
 
-# Verify that it makes sense to migrate to SD card
-verify() {
-    [ -b "$SDCARD" ] || die "No MicroSD card present!"
+# Detect the external storage device and verify that it makes sense to migrate
+detect_and_verify() {
+    if [ "$RESTORE" = no ]; then 
+        SDCARD="$(blkid | sed -n 's|\(/dev/sd[a-z]\).*LABEL="turris-destroy".*|\1|p')"
+        SDCARDP="$SDCARD"
+    else
+        SDCARD="$(blkid | sed -n 's|\(/dev/sd[a-z]\).*LABEL="turris-rootfs".*|\1|p')"
+        SDCARDP="$SDCARD"
+    fi
+    if [ -z "$SDCARD" ]; then
+        SDCARD="/dev/mmcblk0"
+    fi
+    if [ "$SDCARD" = /dev/mmcblk0 ]; then
+        SDCARDP="/dev/mmcblk0p"
+    fi
+
+    [ -b "$SDCARD" ] || die "No external storage present!"
     grep -q " / ubifs " < /proc/mounts || die "1.1 firmware required!"
+
+    if [ "$RESTORE" = yes ]; then
+        ROOT_UUID="$(blkid "${SDCARDP}2" | sed -n 's|^/dev/.*UUID="\([0-9a-fA-F-]*\)".*|\1|p')"
+        [ -n "$ROOT_UUID" ] || die "Can't find the UUID of ${SDCARDP}2!"
+    fi
 }
 
 are_you_sure() {
@@ -89,14 +100,14 @@ stdin serial
 stdout serial
 hwconfig usb1:dr_mode=host,phy_type=ulpi
 ubiboot max6370_wdt_off; setenv bootargs \$bootargsubi; ubi part rootfs; ubifsmount ubi0:rootfs; ubifsload \$nandfdtaddr /boot/fdt; ubifsload \$nandbootaddr /boot/zImage; bootm \$nandbootaddr - \$nandfdtaddr
-bootcmd setexpr.b reflash *0xFFA0001F; if test \$reflash -ge \$reflash_timeout; then echo BOOT NOR; run norboot; else echo NORMAL BOOT; run turris_boot; fi
+bootcmd mw ffee0060 40000000; setexpr.b reflash *0xFFA0001F; if test \$reflash -ge \$reflash_timeout; then echo BOOT NOR; run norboot; else echo NORMAL BOOT; run turris_boot; fi
 norboot max6370_wdt_off; setenv bootargs \$bootargsnor; bootm 0xef020000 - 0xef000000
 root_uuid=$ROOT_UUID
-bootargsbtrfs root=PARTUUID=\$root_uuid rootwait rw rootfstype=btrfs rootflags=subvol=@,commit=5 console=ttyS0,115200
-mmcboot fatload mmc 0:1 \$nandfdtaddr fdt; setenv bootargs \$bootargsbtrfs; bootm \$nandbootaddr - \$nandfdtaddr
-usbboot fatload usb \$devnum:1 \$nandfdtaddr fdt; setenv bootargs \$bootargsbtrfs; bootm \$nandbootaddr - \$nandfdtaddr
+bootargsbtrfs rootwait rw rootfstype=btrfs rootflags=subvol=@,commit=5 console=ttyS0,115200
+mmcboot fatload mmc 0:1 \$nandfdtaddr fdt; setenv bootargs \$bootargsbtrfs root=PARTUUID=\$root_uuid; bootm \$nandbootaddr - \$nandfdtaddr
+usbboot fatload usb \$devnum:1 \$nandfdtaddr fdt; setenv bootargs \$bootargsbtrfs root=PARTUUID=\$root_uuid; usb stop; bootm \$nandbootaddr - \$nandfdtaddr
 mmctry mmc rescan; if fatload mmc 0:1 \$nandbootaddr zImage; then run mmcboot; fi
-usbtry usb start; for devnum in 0 1 2 3 4 5 6 7 8; do if fatload usb \$devnum:1 \$nandbootaddr zImage; then run usbboot; fi; done
+usbtry usb start; for devnum in 0 1 2 3 4 5 6 7 8; do if fatload usb \$devnum:1 \$nandbootaddr zImage; then run usbboot; fi; done; usb stop
 turris_boot max6370_wdt_off; run mmctry; run usbtry; run ubiboot;
 EOF
 }
@@ -195,8 +206,9 @@ for ARG in "$@"; do
     esac
 done
 
-verify
-are_you_sure
+detect_and_verify
+
+[ "$RESTORE" = yes ] || are_you_sure
 
 configure_schnapps
 
@@ -206,6 +218,5 @@ if [ "$RESTORE" = "no" ]; then
 fi
 
 setup_uboot
-
 
 echo "Migration successful, please reboot!" >&2

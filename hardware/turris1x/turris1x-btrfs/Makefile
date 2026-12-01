@@ -9,7 +9,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=turris1x-btrfs
 PKG_VERSION:=3.1.0
-PKG_RELEASE:=11
+PKG_RELEASE:=12
 
 PKG_MAINTAINER:=CZ.NIC <packaging@turris.cz>
 PKG_LICENSE:=GPL-2.0-or-later
@@ -33,7 +33,7 @@ endef
 define Package/turris1x-btrfs-migrate
   $(call Package/Common)
   TITLE:=Btrfs migration tool for Turris 1.x routers
-  DEPENDS+=+turris1x-btrfs +btrfs-progs +uboot-envtools +fdisk +dosfstools +kmod-usb-storage +wget
+  DEPENDS+=+turris1x-btrfs +btrfs-progs +blkid +uboot-envtools +fdisk +dosfstools +kmod-usb-storage +wget
   PROVIDES:=turris-btrfs-migrate
 endef
 
