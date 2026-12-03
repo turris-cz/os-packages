@@ -8,12 +8,12 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=turris-auth
-PKG_VERSION:=1.3.2
+PKG_VERSION:=1.4.0
 PKG_RELEASE:=1
 
 PKG_SOURCE_PROTO:=git
 PKG_SOURCE_URL:=https://gitlab.nic.cz/turris/turris-auth.git
-PKG_MIRROR_HASH:=f9e2b63a5dbaad698e6ccb7fcd0c88dc5f640423b2f43d1b7ad5654bbf40e800
+PKG_MIRROR_HASH:=99e6dada0388366ac936ad930ee4f954d1e20c9b4a27b0a526328d2c3a5ea12b
 PKG_SOURCE_VERSION:=v$(PKG_VERSION)
 
 PKG_MAINTAINER:=CZ.NIC <packaging@turris.cz>
