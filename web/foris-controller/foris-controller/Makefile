@@ -13,7 +13,7 @@ PKG_RELEASE:=1
 
 PKG_SOURCE_PROTO:=git
 PKG_SOURCE_URL:=https://gitlab.nic.cz/turris/foris-controller/foris-controller.git
-PKG_MIRROR_HASH:=6f6e1db65f42217e3d9e8a8e380bb0b1d78ecac578727c6361077f88fb5cd5de
+PKG_MIRROR_HASH:=e7fa5fede959debc6abe9539e6aa0cd3db38ea82a09a55f39e2ff57750bb992a
 PKG_SOURCE_VERSION:=v$(PKG_VERSION)
 
 PKG_MAINTAINER:=CZ.NIC <packaging@turris.cz>
