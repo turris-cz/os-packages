@@ -1,5 +1,5 @@
 #
-# Copyright (C) 2019-2025 CZ.NIC z.s.p.o. (https://www.nic.cz/)
+# Copyright (C) 2019-2026 CZ.NIC z.s.p.o. (https://www.nic.cz/)
 #
 # This is free software, licensed under the GNU General Public License v2.
 # See /LICENSE for more information.
@@ -271,6 +271,12 @@ define Package/fix-migrate-minirainbow/description
   /etc/config/system (if LEDs not used-configured) so that the LEDs continue working.
 endef
 
+define Package/fix-qsdk-14-wifi-names/description
+  Scripts from new QSDK used in TOS 9.2 expect different naming scheme of Wi-Fi 7 card.
+	New reForis and foris-controller already set them correctly, this script solves the
+	migration from older TOS version.
+endef
+
 $(eval $(call FIX,sentinel-remove-invalid-firewall-rules,+firewall +uci))
 $(eval $(call FIX,samba-migrate-to-samba4,+samba4-server +uci))
 $(eval $(call FIX,updater-v65.0-alternatives-update,+updater-ng +uci,prerm))
@@ -308,4 +314,5 @@ $(eval $(call FIX,leds-wlan-to-phy))
 $(eval $(call FIX,wifi7-6ghz))
 $(eval $(call FIX,luci-wireguard-app-to-proto))
 $(eval $(call FIX,migrate-minirainbow))
+$(eval $(call FIX,qsdk-14-wifi-names))
 
