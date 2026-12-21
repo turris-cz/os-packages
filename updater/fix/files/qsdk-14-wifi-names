@@ -1,20 +1,22 @@
 #!/bin/sh
 
-uci show wireless | grep radio2 > /dev/null 2>&1 || exit 0
+[ "$(uci -q get wireless.radio2.radio)" = "1" ] || exit 0
+
+i=0
+while uci -q get "wireless.@wifi-iface[$i]" > /dev/null; do
+    case "$(uci -q get "wireless.@wifi-iface[$i].device")" in
+        radio1)
+            uci set "wireless.@wifi-iface[$i].device"='radio1_band0'
+            ;;
+        radio2)
+            uci set "wireless.@wifi-iface[$i].device"='radio1_band1'
+            ;;
+    esac
+    i=$((i + 1))
+done
 
 uci rename wireless.radio1='radio1_band0'
-uci set wireless.default_radio1.device='radio1_band0'
-uci set wireless.guest_iface_radio1.device='radio1_band0'
-
 uci rename wireless.radio2='radio1_band1'
-uci set wireless.default_radio2.device='radio1_band1'
-uci set wireless.guest_iface_radio2.device='radio1_band1'
+uci commit wireless
 
-uci rename wireless.default_radio1='default_radio1_band0'
-uci rename wireless.guest_iface_radio1='guest_iface_radio1_band0'
-
-uci rename wireless.default_radio2='default_radio1_band1'
-uci rename wireless.guest_iface_radio2='guest_iface_radio1_band1'
-
-uci commit
 wifi
