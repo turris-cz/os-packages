@@ -3,17 +3,25 @@ set -eu
 
 config="/etc/config/foris"
 
+is_mounted() {
+	grep -q " $1 " /proc/mounts
+}
+
 if [ ! -s "$config" ]; then
 	schnapps list | awk 'NR > 2 { print $1 }' | sort -rn \
 		| while read -r snapshot; do
-			schnapps mount "$snapshot" >/dev/null
 			mntp="/mnt/snapshot-@$snapshot"
-			if [ -s "${mntp}${config}" ]; then
-				cp -a "${mntp}${config}" "$config"
-				umount "$mntp"
-				exit 0
+			mounted=
+			if ! is_mounted "$mntp"; then
+				# schnapps can return 0 without mounting anything
+				schnapps mount "$snapshot" >/dev/null || true
+				is_mounted "$mntp" || continue
+				mounted=y
 			fi
-			umount "$mntp"
+			[ ! -s "${mntp}${config}" ] || cp -a "${mntp}${config}" "$config"
+			# A snapshot that somebody else mounted stays mounted
+			[ -z "$mounted" ] || umount "$mntp"
+			[ ! -s "$config" ] || break
 		done
 fi
 
