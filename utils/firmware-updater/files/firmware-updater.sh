@@ -10,4 +10,4 @@ if [ "0$(uci get pkglists.firmware_update.mcu)" -eq 1 ] && \
 fi
 [ "0$(uci get pkglists.firmware_update.factory)" -ne 1 ] || \
    [ "$(schnapps factory-version | cut -f 1,2 -d .)" == "$(cut -f 1,2 -d . /etc/turris-version)" ] || \
-   schnapps update-factory > /dev/null 2>&1
+   schnapps update-factory > /dev/null 2>&1 || :
