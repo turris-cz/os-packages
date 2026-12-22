@@ -46,6 +46,13 @@ jobs:
 
     name: Turris ${{ matrix.board }} (${{ needs.select.outputs.tos_label }})
 
+    # What was built, every board fills only its own
+    outputs:
+      omnia: ${{ steps.build.outputs.omnia }}
+      omnia-ng: ${{ steps.build.outputs.omnia-ng }}
+      mox: ${{ steps.build.outputs.mox }}
+      turris1x: ${{ steps.build.outputs.turris1x }}
+
     env:
       TOS_BRANCH: ${{ needs.select.outputs.tos_branch }}
       PACKAGES: ${{ needs.select.outputs.packages }}
@@ -77,6 +84,7 @@ jobs:
         run: bash .github/workflows/sdk-build.sh prepare "${{ matrix.board }}"
 
       - name: Build
+        id: build
         run: bash .github/workflows/sdk-build.sh build
 
       - name: Store packages
@@ -94,3 +102,17 @@ jobs:
           name: ${{ matrix.board }}-${{ env.TOS_BRANCH }}-logs
           path: artifacts/logs/
           if-no-files-found: ignore
+
+  check:
+    name: Every changed package built
+    needs: [select, build]
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Look for packages that no board has built
+        run: bash .github/workflows/sdk-build.sh check
+        env:
+          PACKAGES: ${{ needs.select.outputs.packages }}
+          BUILT: ${{ join(needs.build.outputs.*, ' ') }}

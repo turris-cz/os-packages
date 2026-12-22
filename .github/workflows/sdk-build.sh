@@ -5,9 +5,11 @@
 # usage: sdk-build.sh select
 #        sdk-build.sh prepare BOARD
 #        sdk-build.sh build
+#        sdk-build.sh check
 #
-# select passes its results to the build jobs through $GITHUB_OUTPUT. The other
-# two take them from TOS_BRANCH and PACKAGES.
+# select passes its results to the build jobs through $GITHUB_OUTPUT. The others
+# take them from TOS_BRANCH and PACKAGES. build passes on what it has built the
+# same way and check takes that from BUILT.
 set -euo pipefail
 # The patches of turris-build are applied in glob order
 export LC_ALL=C
@@ -25,6 +27,8 @@ UPSTREAM_URL="${UPSTREAM_URL:-https://github.com/turris-cz/os-packages.git}"
 # Built when no package changed. It needs the updater and its libraries, so
 # the SDK and the feeds are still tested with what most of Turris OS uses.
 FALLBACK_PACKAGES="${FALLBACK_PACKAGES:-pkglists}"
+# These have no package for the router, only others are built with them
+BUILD_ONLY_PACKAGES="hatch-reforis uthash"
 
 group() {
 	echo "::group::$*"
@@ -339,7 +343,7 @@ patch_feeds() {
 }
 
 build_packages() {
-	local pkg ret=0
+	local pkg built="" ret=0
 	: "${PACKAGES:?no packages to build, run the select step first}"
 	cd "$SDK_DIR"
 
@@ -412,7 +416,9 @@ build_packages() {
 			continue
 		fi
 		group "make package/$pkg/compile"
-		if ! make -j"$(nproc)" BUILD_LOG=1 V=s "package/$pkg/compile"; then
+		if make -j"$(nproc)" BUILD_LOG=1 V=s "package/$pkg/compile"; then
+			built="$built $pkg"
+		else
 			echo "::error::$pkg failed to build"
 			ret=1
 		fi
@@ -426,6 +432,34 @@ build_packages() {
 	mkdir -p "$ARTIFACTS_DIR/packages" "$ARTIFACTS_DIR/logs"
 	cp -v bin/packages/*/turrispackages/*.ipk "$ARTIFACTS_DIR/packages/" 2>/dev/null || true
 	[ ! -d logs ] || cp -R logs/. "$ARTIFACTS_DIR/logs/"
+	if [ -n "${GITHUB_OUTPUT:-}" ]; then
+		echo "$(cat turris-board)=$built" >>"$GITHUB_OUTPUT"
+	fi
+	return "$ret"
+}
+
+# A package that is not available for a board is skipped there. When it depends
+# on a target that does not exist, it is skipped everywhere and no job fails.
+check_built() {
+	local pkg ret=0
+	: "${PACKAGES:?no packages to check, run the select step first}"
+	for pkg in $PACKAGES; do
+		case " ${BUILT:-} " in
+			*" $pkg "*)
+				echo "$pkg was built"
+				continue
+				;;
+		esac
+		case " $BUILD_ONLY_PACKAGES " in
+			*" $pkg "*)
+				echo "::warning::$pkg was not built, change a package that needs it to test it"
+				;;
+			*)
+				echo "::error::$pkg is not available for any board, so it was not built"
+				ret=1
+				;;
+		esac
+	done
 	return "$ret"
 }
 
@@ -440,7 +474,10 @@ case "${1:-}" in
 	build)
 		build_packages
 		;;
+	check)
+		check_built
+		;;
 	*)
-		die "usage: $0 select|prepare BOARD|build"
+		die "usage: $0 select|prepare BOARD|build|check"
 		;;
 esac
