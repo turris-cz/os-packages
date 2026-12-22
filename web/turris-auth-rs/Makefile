@@ -50,6 +50,9 @@ define Package/turris-auth-rs/description
   optionally added to any web application.
 endef
 
+define Package/turris-auth-rs/conffiles
+/etc/lighttpd/conf.d/50-turris-auth-rs.conf
+endef
 
 define Package/turris-auth-rs/install
 	$(INSTALL_DIR) $(1)/usr/bin/
