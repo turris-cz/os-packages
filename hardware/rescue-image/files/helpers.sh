@@ -126,7 +126,7 @@ download_medkit() {
             done
             i=0
             if [ -n "$NOR_UPDATE" ]; then
-                while ! rescue_wget -O /mnt/src/nor.$ext http://repo.turris.cz/hbs/medkit/${BOARD}-nor-latest.$ext; do
+                while ! wget -O /mnt/src/nor.$ext http://repo.turris.cz/hbs/medkit/${BOARD}-nor-latest.$ext; do
                     echo "Can't download $BOARD-nor-latest.$ext :-("
                     sleep 2
                     i="$(expr "$i" + 1)"
