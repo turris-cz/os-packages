@@ -9,7 +9,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=turris-auth-rs
 PKG_VERSION:=0.2.2
-PKG_RELEASE:=1
+PKG_RELEASE:=2
 
 PKG_SOURCE_PROTO:=git
 PKG_SOURCE_URL:=https://gitlab.nic.cz/turris/reforis/turris-auth-rs.git
@@ -50,6 +50,9 @@ define Package/turris-auth-rs/description
   optionally added to any web application.
 endef
 
+define Package/turris-auth-rs/conffiles
+/etc/lighttpd/conf.d/50-turris-auth-rs.conf
+endef
 
 define Package/turris-auth-rs/install
 	$(INSTALL_DIR) $(1)/usr/bin/

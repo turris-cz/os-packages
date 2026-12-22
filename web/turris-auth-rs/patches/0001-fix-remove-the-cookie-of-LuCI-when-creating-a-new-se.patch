@@ -1,0 +1,130 @@
+From 9b1a7ded958b89c99f3269a92f31adf69c503126 Mon Sep 17 00:00:00 2001
+From: Josef Schlehofer <pepe.schlehofer@gmail.com>
+Date: Tue, 22 Dec 2026 08:27:11 +0100
+Subject: [PATCH] fix: remove the cookie of LuCI when creating a new session
+ for it
+
+LuCI sets its session cookie for /cgi-bin/luci/, the one set here is
+valid for the whole site. After a login in LuCI the browser keeps both
+under the same name and sends the one from LuCI first.
+
+When that session expires, the start page of LuCI still opens, as it gets
+only the cookie set here. The request for the menu gets both and LuCI
+uses the expired one, so the menu has only the entries without an ACL.
+Other pages ask for the password again.
+
+Remove the cookie from LuCI together with setting the new one. It stays
+when the session is only extended.
+---
+ src/session.rs | 67 +++++++++++++++++++++++++++++++++++++++++++++++++-
+ 1 file changed, 66 insertions(+), 1 deletion(-)
+
+diff --git a/src/session.rs b/src/session.rs
+index 27168da..819c41c 100644
+--- a/src/session.rs
++++ b/src/session.rs
+@@ -21,6 +21,8 @@ const RAND_LEN: usize = 64;
+ static SESSION_COOKIE_NAME: &str = "turrisauth";
+ static LUCI_SESSION_KEY: &str = "sysauth_http";
+ static LUCI_SECURE_SESSION_KEY: &str = "sysauth_https";
++/// Path of the session cookie which LuCI sets when the user logs in there
++static LUCI_COOKIE_PATH: &str = "/cgi-bin/luci/";
+ 
+ static FILE_LOCK: LazyLock<Mutex<bool>> = LazyLock::new(|| Mutex::new(false));
+ 
+@@ -334,6 +336,8 @@ impl Session {
+         for cookie in &cookies {
+             jar.add_original(cookie.clone().into_owned());
+         }
++        // The jar holds one cookie per name, so this one has to be kept aside
++        let mut stale_luci_cookie = None;
+ 
+         if self.destroyed {
+             let owned_cookie_names = [
+@@ -362,6 +366,22 @@ impl Session {
+             if let Some(ubus_rpc_session) = self.ubus_rpc_session.as_ref().map(ToString::to_string)
+             {
+                 let cookie_name = get_luci_session_key(secure).to_owned();
++                if !cookies
++                    .iter()
++                    .any(|e| e.name() == cookie_name && e.value_trimmed() == ubus_rpc_session)
++                {
++                    // A new session. The cookie from a login in LuCI has a longer path, so the
++                    // browser sends it first and LuCI would use it instead of this session.
++                    let mut cookie = Cookie::new(cookie_name.clone(), "");
++                    cookie.set_path(LUCI_COOKIE_PATH);
++                    cookie.set_http_only(true);
++                    if secure {
++                        cookie.set_secure(true);
++                    }
++                    cookie.set_same_site(SameSite::Strict);
++                    cookie.make_removal();
++                    stale_luci_cookie = Some(cookie);
++                }
+                 let mut luci_cookie = Cookie::new(cookie_name, ubus_rpc_session);
+                 luci_cookie.set_http_only(true);
+                 if secure {
+@@ -375,7 +395,10 @@ impl Session {
+             }
+         }
+ 
+-        jar.delta().map(|e| format!("{e}")).collect()
++        jar.delta()
++            .chain(stale_luci_cookie.as_ref())
++            .map(|e| format!("{e}"))
++            .collect()
+     }
+ }
+ 
+@@ -549,6 +572,48 @@ mod tests {
+         assert_eq!(original.expires_at, parsed.expires_at);
+     }
+ 
++    fn luci_cookies(request: &str, secure: bool) -> Vec<String> {
++        let mut session = create_test_session(SystemTime::now(), true);
++        session.ubus_rpc_session = Some("newsid".to_string());
++        let cookies = Cookie::split_parse(request)
++            .collect::<std::result::Result<Vec<_>, _>>()
++            .unwrap();
++        session
++            .update_cookies(cookies, secure, 900)
++            .into_iter()
++            .filter(|e| e.starts_with("sysauth_"))
++            .collect()
++    }
++
++    #[test]
++    fn test_new_luci_session_removes_cookie_set_by_luci() {
++        for request in ["turrisauth=abc", "turrisauth=abc; sysauth_http=oldsid"] {
++            let cookies = luci_cookies(request, false);
++            assert_eq!(cookies.len(), 2);
++            assert!(cookies[0].starts_with("sysauth_http=newsid;"));
++            assert!(!cookies[0].contains("Path="));
++            assert!(cookies[1].starts_with("sysauth_http=;"));
++            assert!(cookies[1].contains("Path=/cgi-bin/luci/;"));
++            assert!(cookies[1].contains("Max-Age=0;"));
++        }
++    }
++
++    #[test]
++    fn test_new_luci_session_removes_cookie_set_by_luci_secure() {
++        let cookies = luci_cookies("turrisauth=abc", true);
++        assert_eq!(cookies.len(), 2);
++        assert!(cookies[1].starts_with("sysauth_https=;"));
++        assert!(cookies[1].contains("Secure"));
++        assert!(cookies[1].contains("Path=/cgi-bin/luci/;"));
++    }
++
++    #[test]
++    fn test_known_luci_session_keeps_cookie_set_by_luci() {
++        let cookies = luci_cookies("turrisauth=abc; sysauth_http=newsid", false);
++        assert_eq!(cookies.len(), 1);
++        assert!(cookies[0].starts_with("sysauth_http=newsid;"));
++    }
++
+     #[test]
+     fn test_get_luci_session_key_secure() {
+         assert_eq!(get_luci_session_key(true), LUCI_SECURE_SESSION_KEY);
+-- 
+2.54.0 (Apple Git-157)
+
