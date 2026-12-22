@@ -248,6 +248,41 @@ check_clock() {
     fi
 }
 
+# With nor_update on the command line, checks the NOR bundle in the directory
+# $1 and unpacks it to RAM. This runs before the target is changed.
+# download_medkit stores the bundle as nor.tar.gz, a medkit drive may carry it
+# as nor.tgz.
+nor_prepare() {
+    local f
+    # nor_write takes whatever is there
+    rm -rf /tmp/nor
+    [ -n "$NOR_UPDATE" ] || return 0
+    mkdir -p /tmp/nor
+    for f in nor.tar.gz nor.tgz; do
+        [ -f "$1/$f" ] || continue
+        # A bad NOR image can brick the board, so never write one without a
+        # valid signature. Check a copy in RAM, because the drive could return
+        # something else when it is read again.
+        cp "$1/$f" /tmp/nor/bundle || die 2 "Can't copy the NOR bundle to RAM"
+        cp "$1/$f.sig" /tmp/nor/bundle.sig || die 2 "The NOR bundle has no signature"
+        usign -V -m /tmp/nor/bundle -P /etc/opkg/keys || die 2 "Can't validate the NOR bundle signature"
+        tar -C /tmp/nor -xzf /tmp/nor/bundle || die 2 "Unpacking NOR failed!!!"
+        rm -f /tmp/nor/bundle
+        return 0
+    done
+}
+
+# Writes the images from nor_prepare to the MTD partitions of the same name
+nor_write() {
+    local img mtd
+    for img in /tmp/nor/*.img; do
+        [ -f "$img" ] || continue
+        # The whole quoted name, so env.img does not match "u-boot-env"
+        mtd="$(grep -F "\"$(basename "$img" .img)\"" /proc/mtd | sed 's|^\([^:]*\):.*|/dev/\1|' | head -n1)"
+        [ -z "$mtd" ] || mtd write "$img" "$mtd" || die 3 "Writing $(basename "$img") to $mtd failed"
+    done
+}
+
 reflash() {
     if [ -f /tmp/medkit-drive ]; then
         if expr "$(cat /tmp/medkit-drive)" : "${TARGET_DRIVE}.*" > /dev/null; then
@@ -259,11 +294,15 @@ reflash() {
             if [ -f "$extra_file" ]; then
                 cp "$extra_file" /mnt/src
             fi
+            nor_prepare /mnt/tmp
             umount -fl /mnt/tmp
             rm -f /tmp/medkit-drive
         else
             mount "$(cat /tmp/medkit-drive)" /mnt/src
+            nor_prepare /mnt/src
         fi
+    else
+        nor_prepare /mnt/src
     fi
     format_and_mount_target /mnt/trg
     echo "Unpacking rootfs to the target directory"
@@ -278,15 +317,7 @@ reflash() {
     sync
     umount -fl /mnt/trg
     create_factory
-    if [ -n "$NOR_UPDATE" ] && [ -f /mnt/src/nor.tgz ]; then
-        mkdir -p /mnt/src/nor
-        tar -C /mnt/src/nor -xzvf /mnt/src/nor.tgz || die 2 "Unpacking NOR failed!!!"
-        cd /mnt/src/nor
-        for img in *.img; do
-            mtd="$(grep "$(basename "$img" .img)\"" /proc/mtd | sed 's|^\([^[:blank:]]*\):\ \([^[:blank:]]*\)\ \([^[:blank:]]*\)\ .*|/dev/\1|' | head -n1)"
-            [ -z "$mtd" ] || mtd write $img $mtd
-        done
-    fi
+    nor_write
 }
 
 reboot() {
