@@ -21,10 +21,11 @@ die() {
     exit 1
 }
 
-# Prints the PARTUUID of the partition $1. The kernel needs it in root=, the
-# UUID of the filesystem would not work there.
-get_partuuid() {
-    blkid "$1" | sed -n 's|.* PARTUUID="\([^"]*\)".*|\1|p'
+# Reads the PARTUUID of the root partition into ROOT_UUID. The kernel needs it
+# in root=, the UUID of the filesystem would not work there.
+get_root_uuid() {
+    ROOT_UUID="$(blkid "${SDCARDP}2" | sed -n 's|.* PARTUUID="\([^"]*\)".*|\1|p')"
+    [ -n "$ROOT_UUID" ] || die "Can't find the PARTUUID of ${SDCARDP}2!"
 }
 
 # Detect the external storage device and verify that it makes sense to migrate
@@ -47,8 +48,7 @@ detect_and_verify() {
     grep -q " / ubifs " < /proc/mounts || die "1.1 firmware required!"
 
     if [ "$RESTORE" = yes ]; then
-        ROOT_UUID="$(get_partuuid "${SDCARDP}2")"
-        [ -n "$ROOT_UUID" ] || die "Can't find the PARTUUID of ${SDCARDP}2!"
+        get_root_uuid
     fi
 }
 
@@ -137,7 +137,7 @@ w
 EOF
     mkfs.fat -n turris-boot "${SDCARDP}1" || die "Can't create fat!"
     mkfs.btrfs -L turris-rootfs -f "${SDCARDP}2" || die "Can't format btrfs partition!"
-    ROOT_UUID="$(get_partuuid "${SDCARDP}2")"
+    get_root_uuid
 }
 
 clean() (
