@@ -1,0 +1,32 @@
+From fc6569c07f8d0069f317be6cc8c23c13f7d062d6 Mon Sep 17 00:00:00 2001
+From: Josef Schlehofer <pepe.schlehofer@gmail.com>
+Date: Tue, 22 Dec 2026 02:20:15 +0100
+Subject: [PATCH] animator: refuse a rate below one update per second
+
+The rate comes from the option ups in the section animation of the
+rainbow config. Zero ended the animator with ZeroDivisionError. With a
+negative number it never slept and kept one core busy.
+
+Refuse both with a message that says what is wrong.
+---
+ animator/animator.py | 7 +++++--
+ 1 file changed, 5 insertions(+), 2 deletions(-)
+
+diff --git a/animator/animator.py b/animator/animator.py
+index 5f74435..e839cbf 100755
+--- a/animator/animator.py
++++ b/animator/animator.py
+@@ -159,8 +159,11 @@ def parse_arguments():
+     parser = argparse.ArgumentParser(
+         description="Rainbow Animator. Helper for platforms that do not correctly support pattern trigger on LEDs."
+     )
+-    parser.add_argument("--ups", "-u", type=int, default=15, help="Set number of updates per-second.")
+-    return parser.parse_args()
++    parser.add_argument("--ups", "-u", type=int, default=DEFAULT_UPS, help="Set number of updates per-second.")
++    args = parser.parse_args()
++    if args.ups < 1:
++        parser.error("the number of updates per second has to be at least 1")
++    return args
+ 
+ 
+ def main():

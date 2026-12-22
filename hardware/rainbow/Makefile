@@ -9,7 +9,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=rainbow
 PKG_VERSION:=0.1.4
-PKG_RELEASE:=3
+PKG_RELEASE:=4
 
 PKG_SOURCE_PROTO:=git
 PKG_SOURCE_URL:=https://gitlab.nic.cz/turris/rainbow-ng.git
@@ -42,7 +42,7 @@ endef
 define Package/rainbow-animator
   $(call Package/Common)
   TITLE+=-animator
-  DEPENDS+= +python3-base
+  DEPENDS+= +python3-light +python3-urllib
 endef
 
 define Package/omnia-rainbow-backend
@@ -140,7 +140,7 @@ define Package/rainbow/prerm
 [ -n "$$IPKG_INSTROOT" ] || {
 	/etc/init.d/rainbow stop
 	/etc/init.d/rainbow disable
-	rainbow all auto white
+	rainbow reset -a all auto white
 }
 endef
 

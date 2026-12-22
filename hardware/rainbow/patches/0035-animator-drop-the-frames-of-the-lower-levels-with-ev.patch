@@ -1,0 +1,115 @@
+From 1170642f0257107b9c248b4cf278b1229f9cb05f Mon Sep 17 00:00:00 2001
+From: Josef Schlehofer <pepe.schlehofer@gmail.com>
+Date: Tue, 22 Dec 2026 18:54:45 +0100
+Subject: [PATCH] animator: drop the frames of the lower levels with every mode
+
+A level that sets the animate mode without any frame did not stop the
+animation of a lower level, for example "rainbow -p 80 wan animate". The
+animator kept playing it, while rainbow takes the mode together with its
+arguments and drops the lower ones.
+
+Forget the frames whenever a level sets a mode. The LED then stays lit
+in its color, as it does without the lower level.
+
+Add a test of the animator to "make test".
+---
+ Makefile                  |  1 +
+ animator/animator.py      |  6 ++---
+ animator/animator.test.py | 52 +++++++++++++++++++++++++++++++++++++++
+ 3 files changed, 56 insertions(+), 3 deletions(-)
+ create mode 100755 animator/animator.test.py
+
+diff --git a/Makefile b/Makefile
+index 23f46a7..1f11030 100644
+--- a/Makefile
++++ b/Makefile
+@@ -7,6 +7,7 @@ test:
+ 		echo "$$test"; \
+ 		bash "$$test" || exit 1; \
+ 	done
++	python3 animator/animator.test.py
+ 
+ install: rainbow-install button-sync-install animator-install
+ 
+diff --git a/animator/animator.py b/animator/animator.py
+index e839cbf..2875563 100755
+--- a/animator/animator.py
++++ b/animator/animator.py
+@@ -84,6 +84,9 @@ def reload():
+                     i += 1
+                     continue  # Not a line rainbow writes
+                 base_color[i] = {COLORS[y]: _base_color(base_color, i, COLORS[y], fields[y]) for y in range(3)}
++                if fields[3] != "-":
++                    # A mode replaces the one of the lower levels with all its frames
++                    configuration.pop(i, None)
+                 if fields[3] == "animate" and backend.handled(i):
+                     frames = []
+                     offset = 4
+@@ -94,9 +97,6 @@ def reload():
+                         offset += 4
+                     if frames:
+                         configuration[i] = frames
+-                elif i in configuration and fields[3] != "-":
+-                    # Some different configuration so make sure that we ignore the previous one
+-                    del configuration[i]
+                 i += 1
+     # Note: We have to collect base color from all levels first before we assign it as some higher level might change it
+     # without updating mode.
+diff --git a/animator/animator.test.py b/animator/animator.test.py
+new file mode 100755
+index 0000000..510d5b9
+--- /dev/null
++++ b/animator/animator.test.py
+@@ -0,0 +1,52 @@
++#!/usr/bin/env python3
++
++# SPDX-License-Identifier: GPL-3.0-or-later
++
++import importlib.util
++import pathlib
++import shutil
++import tempfile
++import unittest
++
++BACKEND = """
++class Backend:
++    def handled(self, ledid):
++        return True
++"""
++FRAMES = "animate\t255\t0\t0\t100\t0\t0\t255\t100"
++
++
++class Reload(unittest.TestCase):
++    def assertFrames(self, expected, *levels):
++        """Compare the number of frames of every animated LED after the given levels are loaded."""
++        with tempfile.TemporaryDirectory() as tmp:
++            # The animator loads the backend from its own directory
++            path = pathlib.Path(tmp) / "animator.py"
++            shutil.copy(pathlib.Path(__file__).with_name("animator.py"), path)
++            path.with_name("animator_backend.py").write_text(BACKEND)
++            spec = importlib.util.spec_from_file_location("animator", path)
++            animator = importlib.util.module_from_spec(spec)
++            spec.loader.exec_module(animator)
++            animator.report = lambda *args: None
++            animator.rainbowdir = pathlib.Path(tmp) / "state"
++            animator.rainbowdir.mkdir()
++            for i, level in enumerate(levels):
++                (animator.rainbowdir / f"{i:03}-level").write_text(level)
++            animator.reload()
++        self.assertEqual({led: len(frames) for led, frames in animator.configuration.items()}, expected)
++
++    def test_frames(self):
++        self.assertFrames({0: 2}, f"1\t2\t3\t{FRAMES}\n")
++
++    def test_color_only(self):
++        self.assertFrames({0: 2}, f"1\t2\t3\t{FRAMES}\n", "4\t5\t6\t-\n")
++
++    def test_other_mode(self):
++        self.assertFrames({1: 2}, f"1\t2\t3\t{FRAMES}\n" * 2, "-\t-\t-\tenable\n-\t-\t-\t-\n")
++
++    def test_no_frames(self):
++        self.assertFrames({1: 2}, f"1\t2\t3\t{FRAMES}\n" * 2, "-\t-\t-\tanimate\n-\t-\t-\t-\n")
++
++
++if __name__ == "__main__":
++    unittest.main()
