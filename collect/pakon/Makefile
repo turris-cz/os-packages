@@ -9,7 +9,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=pakon
 PKG_VERSION:=2.2.2
-PKG_RELEASE:=2
+PKG_RELEASE:=3
 
 PKG_SOURCE_PROTO:=git
 PKG_SOURCE_URL:=https://gitlab.nic.cz/turris/pakon.git
@@ -57,6 +57,7 @@ define Py3Package/pakon/install
 	$(INSTALL_DATA) ./files/webapps-pakon.json $(1)/usr/share/turris-webapps/10_pakon.json
 	$(INSTALL_DIR) $(1)/www/webapps-icons/
 	$(INSTALL_DATA) ./files/pakon.png $(1)/www/webapps-icons/
+	$(INSTALL_DATA) ./files/pakon-dark.png $(1)/www/webapps-icons/
 
 	# Web
 	$(INSTALL_DIR) $(1)/www/pakon

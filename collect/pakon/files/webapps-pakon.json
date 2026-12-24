@@ -3,6 +3,7 @@
     "title": "PaKon",
     "url": "/pakon/",
     "icon": "/icons/pakon.png",
+    "icon_dark": "/icons/pakon-dark.png",
     "description": {
         "en": "Your network traffic history.",
         "cs": "Záznam síťového provozu."
