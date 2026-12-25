@@ -5,7 +5,6 @@ default-rule-path: /tmp/suricata/rules
 rule-files:
 
 #Malware/trojan oriented rules
- - emerging-trojan.rules
  - emerging-malware.rules
  - emerging-mobile_malware.rules
  - emerging-worm.rules
