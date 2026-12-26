@@ -8,13 +8,14 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=pakon
-PKG_VERSION:=2.2.2
-PKG_RELEASE:=3
+PKG_VERSION:=2.2.3
+PKG_RELEASE:=1
 
 PKG_SOURCE_PROTO:=git
 PKG_SOURCE_URL:=https://gitlab.nic.cz/turris/pakon.git
 PKG_SOURCE_VERSION:=v$(PKG_VERSION)
-PKG_MIRROR_HASH:=e20aeaeaebdff1bacfe45e0b44f02f28411df6514777b5809232f90820051fe3
+# TODO: replace with the hash of the v2.2.3 archive before merging
+PKG_MIRROR_HASH:=skip
 
 PKG_MAINTAINER:=CZ.NIC <packaging@turris.cz>
 PKG_LICENSE:=GPL-3.0-only
@@ -31,6 +32,7 @@ define Package/pakon
     +suricata-pakon \
     +suricata-conntrack-flows \
     +pakon-lists \
+    +pakon-ui \
     +python3-light \
     +python3-logging \
     +python3-ctypes \
@@ -59,10 +61,7 @@ define Py3Package/pakon/install
 	$(INSTALL_DATA) ./files/pakon.png $(1)/www/webapps-icons/
 	$(INSTALL_DATA) ./files/pakon-dark.png $(1)/www/webapps-icons/
 
-	# Web
-	$(INSTALL_DIR) $(1)/www/pakon
-	$(INSTALL_DATA) $(PKG_BUILD_DIR)/web/index.html $(1)/www/pakon
-	$(CP) -r $(PKG_BUILD_DIR)/web/static $(1)/www/pakon
+	# Web API and URLs, the web interface itself is in pakon-ui
 	$(INSTALL_DIR) $(1)/www/cgi-bin
 	$(INSTALL_BIN) $(PKG_BUILD_DIR)/web/api.cgi $(1)/www/cgi-bin/pakon
 	$(INSTALL_DIR) $(1)/etc/lighttpd/conf.d/
