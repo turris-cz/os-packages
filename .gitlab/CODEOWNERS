@@ -44,4 +44,5 @@ utils/ @mhrusecky @jpavlinec @kkoci @jschlehofer
 web/foris-controller/ @mmatejek @fhron
 web/foris/ @mmatejek
 web/reforis/ @agumroian @msasek
+web/pakon-ui/ @agumroian
 web/turris-webapps/ @agumroian

@@ -44,4 +44,5 @@ utils/ @miska @ja-pa @Cynerd @BKPepe
 web/foris-controller/ @mmtj @fhron
 web/foris/ @mmtj
 web/reforis/ @aleksan4g @MarekSasek
+web/pakon-ui/ @aleksan4g
 web/turris-webapps/ @aleksan4g
