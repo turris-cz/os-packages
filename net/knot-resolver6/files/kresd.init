@@ -200,17 +200,17 @@ json_add_forward_subtree() {
     json_add_array servers
     json_add_object
 
+    json_add_array address
     for ip in $ip_list
     do
-        json_add_array address
         #check nonstandard port 
         if [ "$port" == "853" ] || [ -z "$port" ]; then
             json_add_string "" "$ip"
         else
             json_add_string "" "$ip@$port"
         fi
-        json_close_array
     done
+    json_close_array
 
     # check of DNS-over-TLS
     if [ "$enable_tls" == "1" ]; then
