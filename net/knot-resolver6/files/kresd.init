@@ -239,13 +239,13 @@ json_add_forward() {
     config_get_bool forward_upstream "$section" forward_upstream 1
     config_get forward_custom "$section" forward_custom
 
-    if [ -z "$forward_custom" ] && [ "$forward_upstream" = "0" ]; then
+    if [ "$forward_upstream" = "0" ]; then
         return
     fi
 
-    if [ "$forward_upstream" = "0" ]; then
+    if [ -n "$forward_custom" ]; then
         dns_config_load "$forward_custom" json_add_forward_subtree
-    elif [ "$forward_upstream" = "1" ] ; then
+    else
         # Test for resolv.conf.auto new location
         # https://github.com/openwrt/openwrt/commit/cd48d8d3420dd4df03daaa548227ceb487ba7104
         resolv_conf_path="$(ls -1 /tmp/resolv.conf.d/resolv.conf.vpn.* 2>/dev/null | head -n1)"
