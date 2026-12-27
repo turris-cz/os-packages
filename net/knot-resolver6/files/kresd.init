@@ -194,6 +194,7 @@ json_add_forward_subtree() {
 
     if [ -z "$ip_list" ]; then return; fi
 
+    json_add_array forward
     json_add_object
     json_add_string subtree "."
     json_add_array servers
@@ -227,6 +228,7 @@ json_add_forward_subtree() {
     json_close_object
     json_close_array
     json_close_object
+    json_close_array
 }
 
 json_add_forward() {
@@ -240,8 +242,6 @@ json_add_forward() {
     if [ -z "$forward_custom" ] && [ "$forward_upstream" = "0" ]; then
         return
     fi
-
-    json_add_array forward
 
     if [ "$forward_upstream" = "0" ]; then
         dns_config_load "$forward_custom" json_add_forward_subtree
@@ -269,8 +269,6 @@ json_add_forward() {
             json_add_forward_subtree "$servers"
         fi
     fi
-
-    json_close_array
 }
 
 json_add_cache() {
