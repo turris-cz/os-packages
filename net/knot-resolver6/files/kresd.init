@@ -305,10 +305,11 @@ json_add_lua() {
     local section="kresd"
 
     local include_config
-    config_get lua_file_path "$section" include_config
+    config_get include_config "$section" include_config
     if [ -e "$include_config" ]; then
         json_add_object lua
-        json_add_string script-file "$include_config"
+        # script-file with the path ends with a TypeError in version 6.5.1
+        json_add_string script "$(cat "$include_config")"
         json_close_object
     else
         [ -z "$include_config" ] || echo "Warning! Knot Resolver custom Lua config file '$include_config' doesn't exist."
