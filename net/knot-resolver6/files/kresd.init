@@ -108,13 +108,29 @@ json_add_dnssec() {
     fi
 }
 
+# Knot Resolver does not start with an empty list, so open the list
+# only when there is something to put in it
+json_open_list() {
+    [ -n "$list_open" ] || json_add_array "$1"
+    list_open=1
+}
+
+json_close_list() {
+    [ -z "$list_open" ] || json_close_array
+    list_open=
+}
+
 json_add_addresses_file() {
     local file="$1"
+    [ -e "$file" ] || return
+    json_open_list addresses-files
     json_add_string "" "$file"
 }
 
 json_add_rpz() {
     local file="$1"
+    [ -e "$file" ] || return
+    json_open_list rpz
     json_add_object ""
     json_add_string file "$file"
     json_close_object
@@ -165,21 +181,14 @@ json_add_local_data() {
     fi
     config_load resolver
 
-    local hostname_config
-    config_get hostname_config "$section" hostname_config
-    if [ -e "$hostname_config" ] && [ "$static_domains" = "1" ]; then
-        json_add_array addresses-files
+    local list_open
+    if [ "$static_domains" = "1" ]; then
         config_list_foreach "$section" hostname_config json_add_addresses_file
-        json_close_array
+        json_close_list
     fi
 
-    local rpz_file
-    config_get rpz_file "$section" rpz_file
-    if [ -e "$rpz_file" ]; then
-        json_add_array rpz
-        config_list_foreach "$section" rpz_file json_add_rpz
-        json_close_array
-    fi
+    config_list_foreach "$section" rpz_file json_add_rpz
+    json_close_list
 
     json_close_object
 }
