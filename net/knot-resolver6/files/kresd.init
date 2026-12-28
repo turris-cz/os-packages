@@ -136,16 +136,54 @@ json_add_rpz() {
     json_close_object
 }
 
-json_add_addresses() {
-    local domain="$2"
-    local section="$1"
-    local ip name
-    config_get ip "$section" ip
-    config_get name "$section" name
+get_local_domain() {
+    config_get domain "$1" local
+    domain="$(echo "$domain" | sed 's|/||g')"
+}
 
-    if [ -n "$name" ] && [ -n "$domain" ] && [ -n "$ip" ]; then
-        json_add_string "$name.$domain" "$ip"
+# The same rules as in dhcp_host_domain_ng.py
+is_hostname() {
+    [ "${#1}" -le 253 ] || return 1
+    case ".$1." in
+        *[!a-zA-Z0-9_.-]*|*.-*|*-.*) return 1 ;;
+    esac
+    echo "$1" | grep -qE '^[^.]{1,63}(\.[^.]{1,63})*$'
+}
+
+is_ip_address() {
+    local byte='(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])'
+    case "$1" in
+        *[!0-9a-fA-F.:]*) return 1 ;;
+        *:*) ipcheck.py -6 -c "$1" ;;
+        *) echo "$1" | grep -qE "^($byte\.){3}$byte$" ;;
+    esac
+}
+
+json_add_static_name() {
+    local section="$1"
+    local domain="$2"
+    local ip names name
+    config_get ip "$section" ip
+    config_get names "$section" name
+
+    # reForis writes ignore instead of the address of a blocked device
+    if [ -z "$ip" ] || [ "$ip" = "ignore" ]; then
+        return
     fi
+
+    # a domain section can have more names, as in dnsmasq
+    for name in $names; do
+        # one wrong name or address can stop Knot Resolver from starting
+        if is_hostname "$name.$domain" && is_ip_address "$ip"; then
+            json_open_list rules
+            json_add_object ""
+            json_add_string name "$name.$domain"
+            json_add_string address "$ip"
+            json_close_object
+        else
+            echo "Warning! Static name '$name' with address '$ip' is not valid, leaving it out."
+        fi
+    done
 }
 
 json_add_local_data() {
@@ -158,30 +196,20 @@ json_add_local_data() {
     local static_domains
     config_get_bool static_domains common static_domains 1
 
+    local list_open
     config_load dhcp
     if [ "$static_domains" = "1" ]; then
         local domain
-        config_get domain dnsmasq local
-        [ -z "$domain" ] || domain="`echo "$domain" | sed 's|/||g'`"
-
-        local host_ip host_name
-        config_get host_ip host ip
-        config_get host_name host name
-
-        local domain_ip domain_name
-        config_get domain_ip domain ip
-        config_get domain_name domain name
-
-        if [ -n "$domain" ] && (([ -n "$host_ip" ] && [ -n "$host_name" ]) || ([ -n "$domain_ip" ] && [ -n "$domain_name" ])); then
-            json_add_object addresses
-            json_add_string "$host_name.$domain" "$host_ip"
-            json_add_string "$domain_name.$domain" "$domain_ip"
-            json_close_object
+        config_foreach get_local_domain dnsmasq
+        if [ -n "$domain" ]; then
+            # addresses can not have the same name twice, rules can
+            config_foreach json_add_static_name host "$domain"
+            config_foreach json_add_static_name domain "$domain"
+            json_close_list
         fi
     fi
     config_load resolver
 
-    local list_open
     if [ "$static_domains" = "1" ]; then
         config_list_foreach "$section" hostname_config json_add_addresses_file
         json_close_list
