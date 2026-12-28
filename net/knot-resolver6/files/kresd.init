@@ -108,28 +108,82 @@ json_add_dnssec() {
     fi
 }
 
+# Knot Resolver does not start with an empty list, so open the list
+# only when there is something to put in it
+json_open_list() {
+    [ -n "$list_open" ] || json_add_array "$1"
+    list_open=1
+}
+
+json_close_list() {
+    [ -z "$list_open" ] || json_close_array
+    list_open=
+}
+
 json_add_addresses_file() {
     local file="$1"
+    [ -e "$file" ] || return
+    json_open_list addresses-files
     json_add_string "" "$file"
 }
 
 json_add_rpz() {
     local file="$1"
+    [ -e "$file" ] || return
+    json_open_list rpz
     json_add_object ""
     json_add_string file "$file"
     json_close_object
 }
 
-json_add_addresses() {
-    local domain="$2"
-    local section="$1"
-    local ip name
-    config_get ip "$section" ip
-    config_get name "$section" name
+get_local_domain() {
+    config_get domain "$1" local
+    domain="$(echo "$domain" | sed 's|/||g')"
+}
 
-    if [ -n "$name" ] && [ -n "$domain" ] && [ -n "$ip" ]; then
-        json_add_string "$name.$domain" "$ip"
+# The same rules as in dhcp_host_domain_ng.py
+is_hostname() {
+    [ "${#1}" -le 253 ] || return 1
+    case ".$1." in
+        *[!a-zA-Z0-9_.-]*|*.-*|*-.*) return 1 ;;
+    esac
+    echo "$1" | grep -qE '^[^.]{1,63}(\.[^.]{1,63})*$'
+}
+
+is_ip_address() {
+    local byte='(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])'
+    case "$1" in
+        *[!0-9a-fA-F.:]*) return 1 ;;
+        *:*) ipcheck.py -6 -c "$1" ;;
+        *) echo "$1" | grep -qE "^($byte\.){3}$byte$" ;;
+    esac
+}
+
+json_add_static_name() {
+    local section="$1"
+    local domain="$2"
+    local ip names name
+    config_get ip "$section" ip
+    config_get names "$section" name
+
+    # reForis writes ignore instead of the address of a blocked device
+    if [ -z "$ip" ] || [ "$ip" = "ignore" ]; then
+        return
     fi
+
+    # a domain section can have more names, as in dnsmasq
+    for name in $names; do
+        # one wrong name or address can stop Knot Resolver from starting
+        if is_hostname "$name.$domain" && is_ip_address "$ip"; then
+            json_open_list rules
+            json_add_object ""
+            json_add_string name "$name.$domain"
+            json_add_string address "$ip"
+            json_close_object
+        else
+            echo "Warning! Static name '$name' with address '$ip' is not valid, leaving it out."
+        fi
+    done
 }
 
 json_add_local_data() {
@@ -142,44 +196,27 @@ json_add_local_data() {
     local static_domains
     config_get_bool static_domains common static_domains 1
 
+    local list_open
     config_load dhcp
     if [ "$static_domains" = "1" ]; then
         local domain
-        config_get domain dnsmasq local
-        [ -z "$domain" ] || domain="`echo "$domain" | sed 's|/||g'`"
-
-        local host_ip host_name
-        config_get host_ip host ip
-        config_get host_name host name
-
-        local domain_ip domain_name
-        config_get domain_ip domain ip
-        config_get domain_name domain name
-
-        if [ -n "$domain" ] && (([ -n "$host_ip" ] && [ -n "$host_name" ]) || ([ -n "$domain_ip" ] && [ -n "$domain_name" ])); then
-            json_add_object addresses
-            json_add_string "$host_name.$domain" "$host_ip"
-            json_add_string "$domain_name.$domain" "$domain_ip"
-            json_close_object
+        config_foreach get_local_domain dnsmasq
+        if [ -n "$domain" ]; then
+            # addresses can not have the same name twice, rules can
+            config_foreach json_add_static_name host "$domain"
+            config_foreach json_add_static_name domain "$domain"
+            json_close_list
         fi
     fi
     config_load resolver
 
-    local hostname_config
-    config_get hostname_config "$section" hostname_config
-    if [ -e "$hostname_config" ] && [ "$static_domains" = "1" ]; then
-        json_add_array addresses-files
+    if [ "$static_domains" = "1" ]; then
         config_list_foreach "$section" hostname_config json_add_addresses_file
-        json_close_array
+        json_close_list
     fi
 
-    local rpz_file
-    config_get rpz_file "$section" rpz_file
-    if [ -e "$rpz_file" ]; then
-        json_add_array rpz
-        config_list_foreach "$section" rpz_file json_add_rpz
-        json_close_array
-    fi
+    config_list_foreach "$section" rpz_file json_add_rpz
+    json_close_list
 
     json_close_object
 }
@@ -194,22 +231,23 @@ json_add_forward_subtree() {
 
     if [ -z "$ip_list" ]; then return; fi
 
+    json_add_array forward
     json_add_object
     json_add_string subtree "."
     json_add_array servers
     json_add_object
 
+    json_add_array address
     for ip in $ip_list
     do
-        json_add_array address
         #check nonstandard port 
         if [ "$port" == "853" ] || [ -z "$port" ]; then
             json_add_string "" "$ip"
         else
             json_add_string "" "$ip@$port"
         fi
-        json_close_array
     done
+    json_close_array
 
     # check of DNS-over-TLS
     if [ "$enable_tls" == "1" ]; then
@@ -227,6 +265,7 @@ json_add_forward_subtree() {
     json_close_object
     json_close_array
     json_close_object
+    json_close_array
 }
 
 json_add_forward() {
@@ -237,15 +276,13 @@ json_add_forward() {
     config_get_bool forward_upstream "$section" forward_upstream 1
     config_get forward_custom "$section" forward_custom
 
-    if [ -z "$forward_custom" ] && [ "$forward_upstream" = "0" ]; then
+    if [ "$forward_upstream" = "0" ]; then
         return
     fi
 
-    json_add_array forward
-
-    if [ "$forward_upstream" = "0" ]; then
+    if [ -n "$forward_custom" ]; then
         dns_config_load "$forward_custom" json_add_forward_subtree
-    elif [ "$forward_upstream" = "1" ] ; then
+    else
         # Test for resolv.conf.auto new location
         # https://github.com/openwrt/openwrt/commit/cd48d8d3420dd4df03daaa548227ceb487ba7104
         resolv_conf_path="$(ls -1 /tmp/resolv.conf.d/resolv.conf.vpn.* 2>/dev/null | head -n1)"
@@ -269,8 +306,6 @@ json_add_forward() {
             json_add_forward_subtree "$servers"
         fi
     fi
-
-    json_close_array
 }
 
 json_add_cache() {
@@ -307,10 +342,11 @@ json_add_lua() {
     local section="kresd"
 
     local include_config
-    config_get lua_file_path "$section" include_config
+    config_get include_config "$section" include_config
     if [ -e "$include_config" ]; then
         json_add_object lua
-        json_add_string script-file "$include_config"
+        # script-file with the path ends with a TypeError in version 6.5.1
+        json_add_string script "$(cat "$include_config")"
         json_close_object
     else
         [ -z "$include_config" ] || echo "Warning! Knot Resolver custom Lua config file '$include_config' doesn't exist."
